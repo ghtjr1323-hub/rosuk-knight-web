@@ -1,220 +1,116 @@
 <!DOCTYPE html>
-<html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>로슥기사</title>
-		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로슥기사</title>
+<meta name="description" content="브라우저에서 바로 하는 픽셀 액션 RPG. 컴퓨터에서 키보드와 마우스로 합니다.">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:title" content="로슥기사">
+<meta property="og:description" content="브라우저에서 바로 하는 픽셀 액션 RPG. 컴퓨터에서 키보드와 마우스로 합니다.">
+<meta property="og:image" content="https://ghtjr1323-hub.github.io/rosuk-knight-web/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<style>
+/* VOICE  새벽 숲으로 들어가기 직전, 조용하게
+   IDEA   불러온 만큼 새 주인공이 길을 걸어간다
+   PICTURE 걷는 주인공(게임 그림 그대로, 정수배 확대)
+   COLOUR 게임의 밤하늘 #05060b, 새벽빛 금색 #ffdb8c, 망토의 붉은색 / TYPE 게임과 같은 Noto Serif KR, Noto Sans KR
+   LAYOUT 한 화면: 제목, 길, 글쇠. 다 불러오면 게임이 화면 전체를 쓴다 */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600&family=Noto+Serif+KR:wght@500;800&display=swap");
+:root{color-scheme:dark;--bg:#05060b;--ink:#e9e6dc;--dim:#a3a3b5;--gold:#ffdb8c;--line:#2b3042;--px:3}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+body{color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif}
+canvas{display:block}
+canvas:focus{outline:none}
+#load{position:fixed;inset:0;z-index:2;display:grid;align-content:center;justify-items:center;gap:clamp(14px,3vh,30px);padding:20px max(5vw,16px);overflow:auto;background:radial-gradient(60% 38% at 50% 56%,#2a2030 0,#10111c 55%,var(--bg) 100%)}
+h1{margin:0;font:800 clamp(34px,6vw,52px)/1.05 "Noto Serif KR",serif;color:#ffedbd;text-align:center}
+.sub{margin:8px 0 0;font:500 16px/1.4 "Noto Serif KR",serif;color:#d8c08a;text-align:center}
+.road{position:relative;width:min(680px,100%);height:calc(50px*var(--px));border-bottom:3px solid var(--line)}
+.fill{position:absolute;left:0;bottom:-3px;height:3px;width:calc(var(--p,0)*100%);background:var(--gold)}
+/* 걷기 그림 한 칸은 64px, 발바닥은 위에서 56px */
+.hero{position:absolute;bottom:calc(-8px*var(--px));left:calc(var(--p,0)*(100% - 40px*var(--px)) - 12px*var(--px));width:calc(64px*var(--px));height:calc(64px*var(--px));background:url(hero.png) 0 0/calc(64px*var(--px)*var(--n)) 100%;image-rendering:pixelated;animation:walk .62s steps(var(--n)) infinite}
+@keyframes walk{to{background-position-x:calc(-64px*var(--px)*var(--n))}}
+#say{margin:0;min-height:1.55em;font-variant-numeric:tabular-nums;text-align:center;white-space:pre-line;max-width:34em}
+.keys{display:grid;grid-template-columns:repeat(2,auto);gap:4px clamp(28px,6vw,72px);margin:0;font-size:15px}
+.keys h2{margin:0 0 4px;font:600 15px/1.4 "Noto Sans KR",sans-serif;color:var(--gold)}
+.keys ul{margin:0;padding:0;list-style:none;columns:2;column-gap:28px}
+.keys li{display:flex;gap:10px;break-inside:avoid;padding:2px 0;white-space:nowrap}
+kbd{flex:none;min-width:3.6em;font:600 14px/1.6 "Noto Sans KR",sans-serif;color:var(--ink)}
+li span{color:var(--dim)}
+.ver{margin:0;font-size:13px;color:#8b8b9e;text-align:center}
+.ver a{color:inherit}
+button{min-height:44px;padding:0 22px;border:1px solid var(--gold);background:none;color:var(--gold);font:600 16px/1 "Noto Sans KR",sans-serif;cursor:pointer}
+button:hover,button:focus-visible{background:var(--gold);color:#1a1408;outline:none}
+[hidden]{display:none!important}
+@media(max-width:700px){:root{--px:2}.keys{grid-template-columns:1fr;gap:14px}}
+@media(max-height:620px){:root{--px:2}}
+@media(max-height:470px){.keys,.ver{display:none}}
+@media(prefers-reduced-motion:reduce){.hero{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="load" style="--n:10">
+  <header><h1>로슥기사</h1><p class="sub">서장 · 숲지기의 아이</p></header>
+  <div class="road" id="road" role="progressbar" aria-label="불러오기" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div><div class="hero"></div></div>
+  <p id="say">불러오는 중</p>
+  <button id="go" hidden>그래도 열기</button>
+  <div class="keys">
+    <section><h2>조작</h2><ul>
+      <li><kbd>W A S D</kbd><span>걷기</span></li><li><kbd>Shift</kbd><span>달리기</span></li><li><kbd>Space</kbd><span>대시</span></li><li><kbd>좌클릭</kbd><span>베기</span></li>
+      <li><kbd>우클릭</kbd><span>막기</span></li><li><kbd>F</kbd><span>말 걸기</span></li><li><kbd>Tab</kbd><span>메뉴</span></li><li><kbd>Esc</kbd><span>멈춤, 장면 넘기기</span></li>
+    </ul></section>
+    <section><h2>갈아입기</h2><ul>
+      <li><kbd>5</kbd><span>한벌옷</span></li><li><kbd>6</kbd><span>장갑</span></li><li><kbd>7</kbd><span>신발</span></li>
+      <li><kbd>8</kbd><span>모자</span></li><li><kbd>9</kbd><span>처음 차림</span></li><li><kbd>0</kbd><span>주인공 바꾸기</span></li>
+    </ul></section>
+  </div>
+  <p class="ver">2026년 12월 8일 17시 47분에 만든 판 · <a href="https://godotengine.org/license">Godot Engine</a> · <a href="https://openfontlicense.org">Noto Sans KR, Noto Serif KR</a></p>
+</div>
+<script src="index.js"></script>
+<script>
+{
+  const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":46629160,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+  // 이 컴퓨터에서 확인할 때(tools/build_web.py 뒤 _web/site)만: http://127.0.0.1:8123/?--test=story 로 열면 게임의 자동 시험이 브라우저에서 돈다
+  if (['localhost', '127.0.0.1'].includes(location.hostname) && location.search) CONFIG.args = ['--', ...location.search.slice(1).split('+')];
+  const $ = id => document.getElementById(id);
+  const load = $('load'), say = $('say'), road = $('road'), go = $('go');
+  let failed = false;
+  // GitHub Pages는 한 번 받은 파일을 10분 동안 그대로 쓰게 한다. 새로 올린 판이 바로 보이도록 바뀌었는지 늘 묻는다
+  const get = window.fetch.bind(window);
+  window.fetch = (u, o) => get(u, { cache: 'no-cache', ...o });
+
+  const onProgress = (now, all) => {
+    const p = all ? Math.min(1, now / all) : 0;
+    load.style.setProperty('--p', p.toFixed(4));
+    road.setAttribute('aria-valuenow', Math.round(p * 100));
+    if (!failed) say.textContent = p < 1 ? `불러오는 중  ${Math.floor(p * 100)}%` : '숲을 여는 중';
+  };
+  const fail = e => {
+    console.error(e);
+    failed = true;
+    say.textContent = '게임을 열지 못했습니다. 새로 고침해 다시 열어 보세요.\n' + (e && e.message || e || '');
+  };
+
+  const start = () => {
+    go.hidden = true;
+    onProgress(0, 0);
+    const miss = Engine.getMissingFeatures({ threads: false });
+    if (miss.length) return fail('이 브라우저에 없는 기능: ' + miss.join(', '));
+    // 게임 안에서 끝내기를 누르면 빈 화면 대신 다시 열 단추를 보인다
+    const onExit = () => { load.hidden = false; say.textContent = '게임을 끝냈습니다.'; go.textContent = '다시 열기'; go.onclick = () => location.reload(); go.hidden = false; };
+    new Engine(CONFIG).startGame({ onProgress, onExit }).then(() => { load.hidden = true; $('canvas').focus(); }, fail);
+  };
+  if (matchMedia('(any-pointer: fine)').matches) start();
+  else {
+    say.textContent = '키보드와 마우스로 하는 게임입니다.\n컴퓨터의 브라우저에서 열어 주세요.';
+    go.hidden = false;
+    go.onclick = start;
+  }
 }
-
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
-}
-
-#canvas {
-	display: block;
-}
-
-#canvas:focus {
-	outline: none;
-}
-
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
-#status {
-	background-color: #05060b;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
-
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
-		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
-<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
-
-	</head>
-	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
-
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
-
-		<div id="status">
-			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
-
-		<script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":46201732,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
-
-(function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
-
-	let initializing = true;
-	let statusMode = '';
-
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
-
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
-
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
-
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
-}());
-		</script>
-	</body>
+</script>
+</body>
 </html>
-
