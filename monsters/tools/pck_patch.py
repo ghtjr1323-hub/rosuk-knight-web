@@ -57,12 +57,21 @@ def get_file(data, hdr, ent):
     return data[o:o + ent['size']]
 
 
-def patch_pck(src, dst, replace):
-    """Write dst = src with files replaced. replace = {res_path: bytes}."""
+def patch_pck(src, dst, replace, add=None):
+    """Write dst = src with files replaced and added.
+
+    replace = {res_path: bytes} for files already in the pack,
+    add     = {res_path: bytes} for files that may be new (replaced if present).
+    """
     data, hdr, ents = read_pck(src)
     names = {e['path'] for e in ents}
     missing = set(replace) - names
     assert not missing, 'not in pack: %s' % sorted(missing)
+    replace = dict(replace)
+    for path, blob in (add or {}).items():
+        replace[path] = blob
+        if path not in names:
+            ents.append({'path': path, 'ofs': 0, 'size': 0, 'md5': b'\0' * 16, 'flags': 0})
     out = bytearray(data)
     for e in ents:
         if e['path'] in replace:
@@ -137,3 +146,28 @@ def replace_sheet_entry(meta_text, name, entry):
     out = meta_text[:i] + new + meta_text[k + 1:]
     assert json.loads(out)['sheets'][name] == entry
     return out
+
+
+def add_autoload(project_binary, name, res_path):
+    """Return project.binary with autoload/<name> = "*<res_path>" (added at the end, or updated)."""
+    d = project_binary
+    assert d[:4] == b'ECFG'
+    n, = struct.unpack_from('<I', d, 4)
+    o, items = 8, []
+    for _ in range(n):
+        kl, = struct.unpack_from('<I', d, o)
+        k = d[o + 4:o + 4 + kl]
+        o += 4 + kl
+        vl, = struct.unpack_from('<I', d, o)
+        v = d[o + 4:o + 4 + vl]
+        o += 4 + vl
+        items.append((k, v))
+    assert o == len(d)
+    s = ('*' + res_path).encode()
+    val = struct.pack('<II', 4, len(s)) + s + b'\0' * ((4 - len(s) % 4) % 4)  # Variant STRING
+    key = ('autoload/' + name).encode()
+    items = [(k, v) for k, v in items if k != key] + [(key, val)]
+    out = bytearray(b'ECFG' + struct.pack('<I', len(items)))
+    for k, v in items:
+        out += struct.pack('<I', len(k)) + k + struct.pack('<I', len(v)) + v
+    return bytes(out)

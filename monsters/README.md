@@ -16,7 +16,7 @@
 | 시트 | 한 칸 크기 고정, 8칸씩 줄바꿈, 동작 순서대로 이어 붙임 |
 | 재생 속도 | `walk`/`charge`/`run`/`hop` 8fps, 나머지 3fps (enemy.gd) |
 
-몬스터별 칸 크기(초안): 뿔토끼 80×56, 그늘늑대 128×88, 가시멧돼지 112×96, 머슬룸 136×120, 보스 사슴 208×184.
+몬스터별 칸 크기(초안): 뿔토끼 80×56, 그늘늑대 128×88, 가시멧돼지 73×62 (처음 112×96에서 65%로 줄임), 머슬룸 136×120, 보스 사슴 208×184.
 
 ## 만든 방법
 
@@ -28,27 +28,48 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `boar/src/boar_<동작>.png` | 승인된 동작별 그림 띠 (112×96 칸) |
+| `boar/src65/boar_<동작>.png` | 게임에 쓰는 65% 크기 동작 띠 (73×62 칸). PixelLab `resize`로 한 칸씩 줄인 뒤 56색 공용 팔레트로 맞춤 |
+| `boar/src/boar_<동작>.png` | 처음 승인된 원래 크기 동작 띠 (112×96 칸, 보관용) |
 | `boar/src/boar_base.png` | 기본 그림 |
-| `boar/boar.png` | 게임용 시트 896×384 (8칸×4줄, 32프레임, 54색) → 원본 `assets/sprites/boar.png` 자리 |
+| `boar/boar.png` | 게임용 시트 584×248 (8칸×4줄, 32프레임, 56색) → 원본 `assets/sprites/boar.png` 자리 |
 | `boar/boar.meta.json` | `assets/meta.json`의 `sheets.boar` 항목 |
-| `boar/fx_dizzy.png` | 기절 별 효과 (52×26 칸, 16프레임, 10fps 권장). **게임 코드 수정 전이라 아직 안 나옴** |
-| `boar/build.py` | 시트 만들기, `--patch`로 `index.pck` 교체 |
+| `boar/fx_dizzy.png` | 기절 별 효과 (52×26 칸, 16프레임, 10fps 권장, 원래 크기 기준 — 65% 그림에 쓰려면 줄여야 함). **게임 코드 수정 전이라 아직 안 나옴** |
+| `boar/build.py` | `src65`로 시트 만들기 (`boar.png`, `boar.meta.json`) |
 
-동작: idle 0–3, walk 4–11, paw 12–15, charge 16–23, stun 24–27, hurt 28–31. 발 기준점 (56, 92).
+동작: idle 0–3, walk 4–11, paw 12–15, charge 16–23, stun 24–27, hurt 28–31. 발 기준점 (36, 60).
 
-기절 별 위치(칸 안 좌표, stun 프레임 순서대로): (92,31) (92,30) (91,30) (91,31).
+기절 별 위치(칸 안 좌표, stun 프레임 순서대로, 65% 기준 근사): (60,20) (60,20) (59,20) (59,20).
 
 ### 다시 적용하기
 
 다른 작업으로 `index.pck`가 새로 바뀐 뒤에도 같은 명령으로 다시 넣을 수 있습니다.
 
 ```
-python3 monsters/boar/build.py --patch
+python3 monsters/apply.py
 ```
 
-`index.pck`의 멧돼지 그림(`.godot/imported/boar.png-….ctex`)과 `assets/meta.json`의 boar 항목만 바꾸고,
-`index.html`의 `index.pck` 파일 크기 값을 맞춥니다. 다른 파일은 그대로입니다.
+하는 일:
+- `index.pck`의 멧돼지 그림(`.godot/imported/boar.png-….ctex`)과 `assets/meta.json`의 boar 항목 교체
+- `monsters/game/scripts/*.gd`를 `res://scripts/`에 추가
+- `project.binary`에 자동 실행 스크립트 `MonsterFX` 등록 (이미 있으면 그대로)
+- `index.html`의 `index.pck` 파일 크기 값 맞춤
+
+다른 파일은 그대로입니다. 같은 pck에 여러 번 적용하면 예전 데이터가 파일 안에 남아 크기가 조금씩 커지므로,
+가능하면 새로 받은 `index.pck`에 한 번만 적용하세요.
+
+## 돌진 경고 표시 (`game/scripts/`) — 게임에 적용됨
+
+| 파일 | 내용 |
+| --- | --- |
+| `monster_fx.gd` | 자동 실행 스크립트(`MonsterFX`). 매 프레임 적을 살펴, `KINDS`에 든 몬스터(지금은 `boar`만)가 공격 준비(WIND) 상태일 때만 경고를 붙이고, 공격 시작·취소·사망·맵 이동 시 바로 지움 |
+| `charge_tell.gd` | 경고 그리기. 지면 효과 층(`world.gfx`)에 그려 캐릭터·덤불 아래에 보임 |
+
+- 진행률은 따로 타이머 없이 `st_t / wind`를 그대로 씀
+- 폭은 실제 판정과 같은 `radius + 플레이어 radius + 10`, 시작점은 `position + 방향×4`
+- 길이는 enemy.gd의 돌진 이동(같은 속도, `G.world.move`, 35% 미만 이동 시 멈춤)을 미리 돌려 구함 → 벽에 막히는 거리도 반영
+- 색: 받침 #571D2C, 경계선 #F8493F, 하이라이트 #FFCB91, 안쪽 #AD2536 (7%)
+- 0~85%: 양쪽 경계선의 밝은 점이 발밑에서 끝까지 한 번 이동 / 85~100%: 테두리가 한 번 밝아짐
+- 기존 전투 코드(enemy.gd)는 바꾸지 않음. 다른 몬스터에 넣으려면 `KINDS`에 이름 추가
 
 ### 게임 코드에서 맞춰야 할 것 (원본 프로젝트 수정 필요, 아직 안 함)
 
