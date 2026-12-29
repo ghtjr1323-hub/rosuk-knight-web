@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>로슥모험</title>
+<meta name="claude:search" content="A playable browser build of a black-ink-on-paper side-scrolling hack-and-slash made in Godot. A swordsman with a thin red heavenly sash cuts through crowds of soldiers, draws erased stepping stones and stairs with his blade, and faces bosses who erase the world. Three chapters, a village, settings and records. Korean interface, keyboard, gamepad and on-screen buttons.">
+<meta name="description" content="마지막 먹 한 방울이 검을 쥐었다. 먹과 붓으로 그린 횡스크롤 액션.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="로슥모험">
+<meta property="og:description" content="마지막 먹 한 방울이 검을 쥐었다. 컴퓨터에서 바로 해 볼 수 있어요.">
+<meta property="og:url" content="https://ghtjr1323-hub.github.io/rosuk-knight-web/adventure/">
+<meta property="og:image" content="https://ghtjr1323-hub.github.io/rosuk-knight-web/adventure/poster.jpg">
+<link rel="icon" href="index.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=East+Sea+Dokdo&family=Nanum+Gothic:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--paper:#ece8df;--ink:#0b0b0d;--red:#c70c0f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Nanum Gothic",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:relative;width:100%;background:var(--paper);overflow:hidden}
+#canvas{display:block;width:100%;height:100%;outline:none;touch-action:none}
+#cover{position:absolute;inset:0;border:0;padding:0;width:100%;background:var(--ink) url(poster.jpg) center/cover;display:grid;place-items:center}
+#cover span{background:var(--paper);color:var(--ink);font:clamp(30px,7vw,60px)/1.1 "East Sea Dokdo",cursive;padding:.22em .8em .3em;clip-path:polygon(2% 12%,99% 0,97% 90%,0 100%)}
+#cover:not(:disabled):hover span,#cover:focus-visible span{background:var(--red);color:var(--paper)}
+#bar{position:absolute;left:0;bottom:0;height:8px;width:0;background:var(--red)}
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:var(--paper);font-size:14px;padding:6px 14px;pointer-events:none;white-space:nowrap}
+[hidden]{display:none!important}
+</style>
+<div id="stage">
+<canvas id="canvas" tabindex="0" aria-label="로슥모험 게임 화면"></canvas>
+<button id="cover" disabled><span id="msg">불러오는 중</span><i id="bar"></i></button>
+<div id="hint" hidden>게임 화면을 클릭하면 이어져요</div>
+</div>
+<style>
+#pad{max-width:1240px;margin:0 auto;padding:14px 16px 24px;display:grid;gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.k{border:2px solid var(--ink);background:none;min-height:48px;padding:6px 14px 6px 8px;display:flex;align-items:center;gap:9px;font-size:15px}
+.k b{background:var(--ink);color:var(--paper);min-width:32px;padding:3px 8px;text-align:center}
+.k.on,.k:active{background:var(--ink);color:var(--paper)}
+.k.r{border-color:var(--red);color:var(--red)}.k.r b{background:var(--red)}.k.r.on,.k.r:active{background:var(--red);color:var(--paper)}
+.k:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.sub .k{border-width:1px;min-height:44px;font-size:14px}
+p{margin:0;font-size:15px}p b{color:var(--red)}
+</style>
+<div id="pad">
+<div class="row" id="play"></div>
+<div class="row sub" id="tool"></div>
+<p>키보드가 가장 편해요. 게임패드도 돼요. 화면이 번쩍이는 연출이 있어요. 부담되면 <b>Esc</b>를 누르고 설정에서 번쩍임을 끄세요.</p>
+</div>
+<script src="index.js"></script>
+<script>
+{
+const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21887768,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const $ = id => document.getElementById(id);
+const stage = $('stage'), canvas = $('canvas'), cover = $('cover'), msg = $('msg'), bar = $('bar'), hint = $('hint');
+let running = false;
+
+// 창 모양에 맞춰 게임 화면 크기를 정한다. 세로로 긴 창에서는 3:2까지만 키운다.
+function fit() {
+	const w = document.documentElement.clientWidth, full = document.fullscreenElement === stage;
+	const room = full ? innerHeight : Math.max(240, innerHeight - 96);
+	const h = full ? innerHeight : Math.round(Math.min(w * 2 / 3, Math.max(w * 9 / 16, room)));
+	stage.style.height = h + 'px';
+	const dpr = Math.min(devicePixelRatio || 1, 2);
+	const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+	if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+}
+addEventListener('resize', fit);
+document.addEventListener('fullscreenchange', fit);
+fit();
+
+function send(type, code, key) {
+	canvas.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: false, cancelable: true }));
+}
+function keyButton(box, code, key, cap, label, red) {
+	const b = document.createElement('button');
+	b.className = red ? 'k r' : 'k';
+	const c = document.createElement('b');
+	c.textContent = cap;
+	b.append(c, label);
+	const up = () => { if (b.classList.contains('on')) { b.classList.remove('on'); send('keyup', code, key); } };
+	b.addEventListener('pointerdown', e => { if (!running) return; e.preventDefault(); canvas.focus(); b.setPointerCapture(e.pointerId); b.classList.add('on'); send('keydown', code, key); });
+	for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, up);
+	b.addEventListener('contextmenu', e => e.preventDefault());
+	box.append(b);
+}
+[['ArrowLeft', 'ArrowLeft', '←', '왼쪽'], ['ArrowRight', 'ArrowRight', '→', '오른쪽'], ['KeyZ', 'z', 'Z', '뛰기'], ['KeyX', 'x', 'X', '베기'], ['KeyC', 'c', 'C', '세게 베기'], ['KeyA', 'a', 'A', '쳐내기'], ['Space', ' ', 'Space', '회피'], ['KeyS', 's', 'S', '스미기'], ['KeyV', 'v', 'V', '일섬', 1]]
+	.forEach(a => keyButton($('play'), ...a));
+[['ArrowUp', 'ArrowUp', '↑', '위'], ['ArrowDown', 'ArrowDown', '↓', '아래'], ['Enter', 'Enter', 'Enter', '고르기'], ['Escape', 'Escape', 'Esc', '멈춤']]
+	.forEach(a => keyButton($('tool'), ...a));
+if (stage.requestFullscreen) {
+	const b = document.createElement('button');
+	b.className = 'k'; b.textContent = '전체 화면'; b.style.paddingLeft = '14px';
+	b.addEventListener('click', () => { stage.requestFullscreen().catch(() => { b.textContent = '이 창에서는 전체 화면이 안 돼요'; }); canvas.focus(); });
+	$('tool').append(b);
+}
+
+// 버튼을 누른 뒤에도 키보드가 게임으로 가게 하고, 화살표와 Space가 페이지를 움직이지 않게 한다.
+const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Enter', 'Escape', 'KeyZ', 'KeyX', 'KeyC', 'KeyA', 'KeyS', 'KeyV']);
+for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
+	if (!running || !e.isTrusted || !KEYS.has(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
+	e.preventDefault();
+	if (e.target !== canvas) { canvas.focus(); send(type, e.code, e.key); }
+}, true);
+addEventListener('blur', () => { hint.hidden = !running; });
+addEventListener('focus', () => { hint.hidden = true; });
+canvas.addEventListener('pointerdown', () => { canvas.focus(); hint.hidden = true; });
+
+function fail(err) {
+	console.error(err);
+	msg.textContent = '실행하지 못했어요';
+	const p = document.createElement('p');
+	p.textContent = '오류: ' + (err && err.message || err);
+	$('pad').prepend(p);
+}
+
+// 게임이 지금 어느 화면인지 알려 준다(Game._tell_page). 그래픽 연결이 끊기면 그 자리부터 다시 연다.
+const SPOT = 'ilpil-back';
+let where = 'title', used = 0, card = '';
+window.ilpil = (at, mb) => { where = at; used = mb; };
+function lost(e) {
+	e.preventDefault(); e.stopImmediatePropagation();
+	running = false;
+	let past = 0;
+	try { past = JSON.parse(sessionStorage.getItem(SPOT) || '{}').n || 0; sessionStorage.setItem(SPOT, JSON.stringify({ at: where, n: past + 1, fresh: 1 })); } catch (_) {}
+	bar.style.width = '0'; hint.hidden = true;
+	msg.textContent = '화면이 끊겼어요. 눌러서 이어 하기';
+	cover.hidden = false; cover.disabled = false;
+	cover.addEventListener('click', () => location.reload(), { once: true });
+	const p = document.createElement('p');
+	p.textContent = '그래픽 연결이 끊겨서 멈췄어요. 저장된 데부터 이어져요. (' + [where, '그림 ' + used + 'MB', card, e.statusMessage].filter(Boolean).join(', ') + ')';
+	$('pad').prepend(p);
+	console.warn('context lost', where, used, card, e.statusMessage);
+}
+canvas.addEventListener('webglcontextlost', lost, true);
+
+// 묶음 파일은 gzip으로 눌러 담았다(tools/build_web.sh). 받으면서 셈하고, 받은 뒤에 푼다.
+const SIZES = {"engine.pck": 9550068, "index.pck": 19421404, "art.pck": 31917388, "more.pck": 25776237, "lands.pck": 15564043, "north.pck": 22853100};
+const got = {};
+let all = 0;
+for (const k in SIZES) all += SIZES[k];
+function count(name, n) {
+	got[name] = n;
+	let sum = 0;
+	for (const k in got) sum += got[k];
+	const t = all > 0 ? Math.min(1, sum / all) : 0;
+	bar.style.width = t * 100 + '%';
+	msg.textContent = t < 0.995 ? '불러오는 중 ' + Math.floor(t * 100) + '%' : '거의 다 됐어요';
+}
+async function pull(name) {
+	const r = await fetch(name);
+	if (!r.ok) throw new Error(name + ' ' + r.status);
+	const parts = [], rd = r.body.getReader();
+	let n = 0;
+	for (;;) {
+		const { done, value } = await rd.read();
+		if (done) break;
+		parts.push(value); n += value.length; count(name, n);
+	}
+	let blob = new Blob(parts);
+	const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+	if (head[0] === 0x1f && head[1] === 0x8b) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+	return blob.arrayBuffer();
+}
+
+const missing = Engine.getMissingFeatures({ threads: false });
+if (missing.length) fail(missing.join(', '));
+else {
+	const pack = config.mainPack || config.executable + '.pck';
+	const args = ['--main-pack', pack, '--'];
+	try {
+		const was = JSON.parse(sessionStorage.getItem(SPOT) || '{}');
+		if (was.fresh) {
+			args.push('back=' + was.at);
+			// 지도에서 끊겼거나 거듭 끊기면 가장 가벼운 지도로 연다.
+			if (was.at === 'realm' || was.n > 1) args.push('plain');
+			sessionStorage.setItem(SPOT, JSON.stringify({ at: was.at, n: was.n }));
+		}
+	} catch (_) {}
+	if (window.ILPIL_ARGS) args.push(...window.ILPIL_ARGS);
+	const engine = new Engine(Object.assign({}, config, { canvas, canvasResizePolicy: 0, focusCanvas: true, args }));
+	// 엔진(index.wasm)도 눌러 담았다(engine.pck). 엔진이 받아 갈 때 풀어서 건넨다. 안 되면 원본을 받는다.
+	const plain = window.fetch.bind(window), wasm = pull('engine.pck');
+	window.fetch = (what, opt) => String(what && what.url || what).endsWith('index.wasm') ? wasm.then(b => new Response(b, { headers: { 'Content-Type': 'application/wasm' } })).catch(() => plain(what, opt)) : plain(what, opt);
+	// 인물과 배경(art.pck), 이펙트(more.pck), 비의 땅(lands.pck), 눈의 땅과 마을(north.pck)은 따로 담겨 있다(tools/build_web.sh). 게임이 켜지자마자 찾아 붙인다.
+	Promise.all([engine.init(config.executable), ...[pack, 'art.pck', 'more.pck', 'lands.pck', 'north.pck'].map(f => pull(f).then(b => engine.preloadFile(b, f)))]).then(() => {
+		bar.style.width = '0'; msg.textContent = '클릭해서 시작'; cover.disabled = false;
+		cover.addEventListener('click', () => {
+			msg.textContent = '시작하는 중';
+			setTimeout(() => engine.start().then(() => {
+				running = true; cover.hidden = true; fit(); canvas.focus();
+				try {
+					const gl = canvas.getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info');
+					card = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : '';
+				} catch (_) {}
+			}).catch(fail), 30);
+		}, { once: true });
+	}).catch(fail);
+}
+}
+</script>
+</body>
+</html>
+
