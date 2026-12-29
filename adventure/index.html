@@ -56,7 +56,7 @@ p{margin:0;font-size:15px}p b{color:var(--red)}
 <script src="index.js"></script>
 <script>
 {
-const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":23700120,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10526572,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const $ = id => document.getElementById(id);
 const stage = $('stage'), canvas = $('canvas'), cover = $('cover'), msg = $('msg'), bar = $('bar'), hint = $('hint');
 let running = false;
@@ -140,33 +140,116 @@ function lost(e) {
 }
 canvas.addEventListener('webglcontextlost', lost, true);
 
-// 묶음 파일은 gzip으로 눌러 담았다(tools/build_web.sh). 받으면서 셈하고, 받은 뒤에 푼다.
-const SIZES = {"engine.pck": 9550068, "index.pck": 21200253, "art.pck": 32762625, "more.pck": 27656815, "lands.pck": 16534724, "north.pck": 27169388};
+// 엔진과 본디 묶음(.pck)은 gzip으로, 그림 묶음(.ink)은 결마다 나눈 WebP로 눌러 담았다(tools/build_web.sh, tools/web/pack.py).
+// SIZES는 시작하기 전에, LATER는 노는 동안 뒤에서 받는다.
+const SIZES = {"engine.pck": 9550068, "index.pck": 8389171, "boot.ink": 755281}, LATER = {"first": 31766081, "town": 3989634, "last": 3358363, "rain": 5967043, "snow": 9986439};
 const got = {};
 let all = 0;
 for (const k in SIZES) all += SIZES[k];
 function count(name, n) {
 	got[name] = n;
 	let sum = 0;
-	for (const k in got) sum += got[k];
+	for (const k in SIZES) sum += got[k] || 0;
 	const t = all > 0 ? Math.min(1, sum / all) : 0;
 	bar.style.width = t * 100 + '%';
-	msg.textContent = t < 0.995 ? '불러오는 중 ' + Math.floor(t * 100) + '%' : '거의 다 됐어요';
+	msg.textContent = t < 0.995 ? '불러오는 중 ' + Math.floor(t * 100) + '%' : '그림을 펴는 중';
 }
-async function pull(name) {
-	const r = await fetch(name);
+// 새로 올린 뒤에 옛것과 새것이 섞이지 않게, 만든 때를 이름에 붙여 받는다.
+const BUILD = '?v=1798579557';
+async function take(name, tell) {
+	const r = await fetch(name + BUILD);
 	if (!r.ok) throw new Error(name + ' ' + r.status);
 	const parts = [], rd = r.body.getReader();
 	let n = 0;
 	for (;;) {
 		const { done, value } = await rd.read();
 		if (done) break;
-		parts.push(value); n += value.length; count(name, n);
+		parts.push(value); n += value.length; tell(n);
 	}
-	let blob = new Blob(parts);
+	return new Blob(parts);
+}
+const gunzip = blob => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+async function pull(name) {
+	const blob = await take(name, n => count(name, n));
 	const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
-	if (head[0] === 0x1f && head[1] === 0x8b) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-	return blob.arrayBuffer();
+	return head[0] === 0x1f && head[1] === 0x8b ? gunzip(blob) : blob.arrayBuffer();
+}
+
+// 일꾼: WebP를 풀어 그래픽 카드가 바로 읽는 BC7로 바꾼다(tools/web/bc7.c). 게임이 도는 줄과 따로 돌아 화면이 끊기지 않는다.
+const WORK = `
+let run, mem;
+const canvas = new OffscreenCanvas(4, 4), pen = canvas.getContext('2d', { willReadFrequently: true });
+onmessage = async ({ data: q }) => {
+	try {
+		if (q.code) {
+			mem = new WebAssembly.Memory({ initial: 64 });
+			run = (await WebAssembly.instantiate(q.code, { env: { memory: mem } })).exports.squeeze;
+			return;
+		}
+		const lay = [0, 1, 2, 3, 4][q.k], out = new Uint8Array(((q.w + 3) >> 2) * ((q.h + 3) >> 2) * 16), base = 1 << 17;
+		let at = 0;
+		for (const part of q.parts) {
+			const pic = await createImageBitmap(new Blob([part], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+			const w = pic.width, h = pic.height / lay;
+			canvas.width = w; canvas.height = pic.height;
+			pen.drawImage(pic, 0, 0);
+			pic.close();
+			const px = pen.getImageData(0, 0, w, h * lay).data, size = ((w + 3) >> 2) * ((h + 3) >> 2) * 16;
+			const more = Math.ceil((base + px.length + size - mem.buffer.byteLength) / 65536);
+			if (more > 0) mem.grow(more);
+			new Uint8Array(mem.buffer).set(px, base);
+			run(base, w, h, q.k, base + px.length);
+			out.set(new Uint8Array(mem.buffer, base + px.length, size), at);
+			at += size;
+		}
+		postMessage({ id: q.id, out }, [out.buffer]);
+	} catch (e) { postMessage({ id: q.id, bad: String(e && e.message || e) }); }
+};`;
+const hands = [], waits = new Map();
+let turn = 0;
+const ready = fetch('bc7.wasm' + BUILD).then(r => { if (!r.ok) throw new Error('bc7.wasm ' + r.status); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)).then(code => {
+	const at = URL.createObjectURL(new Blob([WORK], { type: 'text/javascript' }));
+	for (let i = 0; i < Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)); i++) {
+		const w = new Worker(at);
+		w.load = 0;
+		w.onmessage = ({ data: q }) => { const job = waits.get(q.id); if (!job) return; waits.delete(q.id); w.load -= job.cost; q.bad ? job.no(new Error(q.bad)) : job.ok(q.out); };
+		w.onerror = e => { for (const [id, job] of waits) { waits.delete(id); job.no(new Error('그림을 풀지 못했어요: ' + (e.message || ''))); } };
+		w.postMessage({ code });
+		hands.push(w);
+	}
+});
+ready.catch(() => {});
+// few: 노는 동안에는 일꾼을 적게 써서 게임이 느려지지 않게 한다.
+function squeeze(q, few) {
+	const w = hands.slice(0, few).reduce((a, b) => b.load < a.load ? b : a), id = ++turn, cost = q.w * q.h;
+	return new Promise((ok, no) => { waits.set(id, { ok, no, cost }); w.load += cost; w.postMessage(Object.assign({ id }, q), q.parts); });
+}
+async function unfold(blob, few = () => hands.length, tell = () => {}) {
+	const top = new DataView(await blob.slice(0, 8).arrayBuffer());
+	if (top.getUint32(0) !== 0x494e4b31) throw new Error('묶음이 아니에요');
+	const n = top.getUint32(4, true), head = JSON.parse(await blob.slice(8, 8 + n).text()), base = 8 + n;
+	const cut = ([at, long]) => blob.slice(base + at, base + at + long);
+	const pck = new Uint8Array(await gunzip(cut(head.skel)));
+	if (pck.length !== head.size) throw new Error('묶음의 크기가 달라요');
+	await ready;
+	const list = head.tex.slice().sort((a, b) => b.w * b.h - a.w * a.h);
+	let next = 0, done = 0, busy = 0;
+	const total = list.reduce((a, t) => a + t.w * t.h, 1);
+	// 한꺼번에 다 풀면 메모리가 넘친다. 일꾼 하나에 두 장까지만 손에 든다.
+	await new Promise((ok, no) => {
+		const go = () => {
+			if (!busy && next >= list.length) return ok();
+			while (busy < few() * 2 && next < list.length) {
+				const t = list[next++];
+				busy++;
+				Promise.all(t.b.map(b => cut(b).arrayBuffer())).then(parts => squeeze({ w: t.w, h: t.h, k: t.k, parts }, few())).then(out => {
+					pck.set(out, t.o); busy--; done += t.w * t.h; tell(done / total); go();
+				}, no);
+			}
+		};
+		go();
+	});
+	return pck.buffer;
 }
 
 const missing = Engine.getMissingFeatures({ threads: false });
@@ -188,13 +271,36 @@ else {
 	// 엔진(index.wasm)도 눌러 담았다(engine.pck). 엔진이 받아 갈 때 풀어서 건넨다. 안 되면 원본을 받는다.
 	const plain = window.fetch.bind(window), wasm = pull('engine.pck');
 	window.fetch = (what, opt) => String(what && what.url || what).endsWith('index.wasm') ? wasm.then(b => new Response(b, { headers: { 'Content-Type': 'application/wasm' } })).catch(() => plain(what, opt)) : plain(what, opt);
-	// 인물과 배경(art.pck), 이펙트(more.pck), 비의 땅(lands.pck), 눈의 땅과 마을(north.pck)은 따로 담겨 있다(tools/build_web.sh). 게임이 켜지자마자 찾아 붙인다.
-	Promise.all([engine.init(config.executable), ...[pack, 'art.pck', 'more.pck', 'lands.pck', 'north.pck'].map(f => pull(f).then(b => engine.preloadFile(b, f)))]).then(() => {
+	// 노는 동안 뒤에서 받는 묶음들. 게임이 먼저 달라고 하면(Packs.ask) 그것부터 받는다.
+	const begun = {}, share = {};
+	let rush = '';
+	const hold = name => name === 'first' || name === rush ? hands.length : 1;
+	const later = name => begun[name] = begun[name] || (async () => {
+		for (let i = 0; ; i++) {
+			try {
+				const raw = await unfold(await take(name + '.ink', n => share[name] = 0.86 * n / LATER[name]), () => hold(name), t => share[name] = 0.86 + 0.14 * t);
+				engine.copyToFS('/' + name + '.pck', raw);
+				share[name] = 1;
+				return;
+			} catch (e) {
+				console.warn(name, e);
+				if (i === 2) { const p = document.createElement('p'); p.textContent = '그림 묶음(' + name + ')을 받지 못하고 있어요. 다시 받는 중이에요. (' + (e && e.message || e) + ')'; $('pad').prepend(p); }
+				if (i > 5) throw e;
+				await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+			}
+		}
+	})();
+	window.inkAsk = name => { rush = name; if (name in LATER) later(name).catch(() => { begun[name] = null; }); };
+	window.inkShare = name => share[name] || 0;
+	Promise.all([engine.init(config.executable), pull(pack).then(b => engine.preloadFile(b, pack)), take('boot.ink', n => count('boot.ink', n)).then(b => unfold(b)).then(b => engine.preloadFile(b, 'boot.pck'))]).then(() => {
 		bar.style.width = '0'; msg.textContent = '클릭해서 시작'; cover.disabled = false;
+		// 누르기를 기다리는 동안에도 1장의 그림을 미리 받는다.
+		window.inkAsk('first');
 		cover.addEventListener('click', () => {
 			msg.textContent = '시작하는 중';
 			setTimeout(() => engine.start().then(() => {
 				running = true; cover.hidden = true; fit(); canvas.focus();
+				(async () => { for (const name in LATER) await later(name); })().catch(e => console.warn(e));
 				try {
 					const gl = canvas.getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info');
 					card = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : '';
@@ -207,4 +313,3 @@ else {
 </script>
 </body>
 </html>
-
