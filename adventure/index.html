@@ -114,9 +114,12 @@ canvas.addEventListener('pointerdown', () => { canvas.focus(); hint.hidden = tru
 
 function fail(err) {
 	console.error(err);
-	msg.textContent = '실행하지 못했어요';
+	const why = String(err && err.message || err), net = /fetch|network|aborted|덜 왔/i.test(why);
+	msg.textContent = net ? '연결이 끊겼어요. 눌러서 다시 받기' : '실행하지 못했어요. 눌러서 다시 해 보기';
+	cover.hidden = false; cover.disabled = false; bar.style.width = '0';
+	cover.addEventListener('click', () => location.reload(), { once: true });
 	const p = document.createElement('p');
-	p.textContent = '오류: ' + (err && err.message || err);
+	p.textContent = (net ? '인터넷이 자꾸 끊겨서 다 받지 못했어요. 다른 연결(와이파이나 핫스팟)로 해 보면 될 수도 있어요. ' : '') + '오류: ' + why;
 	$('pad').prepend(p);
 }
 
@@ -155,18 +158,44 @@ function count(name, n) {
 	msg.textContent = t < 0.995 ? '불러오는 중 ' + Math.floor(t * 100) + '%' : '그림을 펴는 중';
 }
 // 새로 올린 뒤에 옛것과 새것이 섞이지 않게, 만든 때를 이름에 붙여 받는다.
-const BUILD = '?v=1798579557';
-async function take(name, tell) {
-	const r = await fetch(name + BUILD);
-	if (!r.ok) throw new Error(name + ' ' + r.status);
-	const parts = [], rd = r.body.getReader();
-	let n = 0;
+const BUILD = '?v=1798580197';
+const nap = ms => new Promise(r => setTimeout(r, ms));
+// 연결이 끊기면 받던 데부터 이어받는다. 12초 동안 아무것도 오지 않아도 끊긴 것으로 보고 다시 잇는다. 조금이라도 오는 동안에는 포기하지 않는다.
+async function take(name, tell = () => {}) {
+	const parts = [], whole = SIZES[name] || LATER[name.replace('.ink', '')] || 0;
+	let n = 0, miss = 0, tag = '';
 	for (;;) {
-		const { done, value } = await rd.read();
-		if (done) break;
-		parts.push(value); n += value.length; tell(n);
+		const cord = new AbortController();
+		let dog = 0;
+		const watch = () => { clearTimeout(dog); dog = setTimeout(() => cord.abort(), 12000); };
+		try {
+			watch();
+			const ask = { signal: cord.signal };
+			if (n) ask.headers = tag ? { Range: 'bytes=' + n + '-', 'If-Range': tag } : { Range: 'bytes=' + n + '-' };
+			const r = await fetch(name + BUILD, ask);
+			if (!r.ok) throw new Error(name + ' ' + r.status);
+			// 이어 주지 않는 곳이거나 그사이 새것으로 바뀌었으면 처음부터 다시 받는다.
+			if (n && r.status !== 206) { parts.length = 0; n = 0; }
+			const mark = r.headers.get('ETag') || '';
+			tag = mark.startsWith('W/') ? '' : mark;
+			const rd = r.body.getReader();
+			for (;;) {
+				const { done, value } = await rd.read();
+				if (done) break;
+				watch();
+				parts.push(value); n += value.length; miss = 0; tell(n);
+			}
+			clearTimeout(dog);
+			if (whole && n < whole) throw new Error(name + '이 덜 왔어요');
+			return new Blob(parts);
+		} catch (e) {
+			clearTimeout(dog);
+			console.warn('다시 잇는다', name, n, e && e.message);
+			if (++miss > 9) throw e;
+			await nap(Math.min(500 * 2 ** (miss - 1), 8000));
+			if (navigator.onLine === false) await Promise.race([nap(15000), new Promise(r => addEventListener('online', r, { once: true }))]);
+		}
 	}
-	return new Blob(parts);
 }
 const gunzip = blob => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 async function pull(name) {
@@ -207,7 +236,7 @@ onmessage = async ({ data: q }) => {
 };`;
 const hands = [], waits = new Map();
 let turn = 0;
-const ready = fetch('bc7.wasm' + BUILD).then(r => { if (!r.ok) throw new Error('bc7.wasm ' + r.status); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)).then(code => {
+const ready = take('bc7.wasm').then(b => b.arrayBuffer()).then(b => WebAssembly.compile(b)).then(code => {
 	const at = URL.createObjectURL(new Blob([WORK], { type: 'text/javascript' }));
 	for (let i = 0; i < Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)); i++) {
 		const w = new Worker(at);
