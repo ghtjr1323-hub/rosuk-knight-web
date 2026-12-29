@@ -56,7 +56,7 @@ p{margin:0;font-size:15px}p b{color:var(--red)}
 <script src="index.js"></script>
 <script>
 {
-const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21888840,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21895256,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const $ = id => document.getElementById(id);
 const stage = $('stage'), canvas = $('canvas'), cover = $('cover'), msg = $('msg'), bar = $('bar'), hint = $('hint');
 let running = false;
@@ -90,9 +90,9 @@ function keyButton(box, code, key, cap, label, red) {
 	b.addEventListener('contextmenu', e => e.preventDefault());
 	box.append(b);
 }
-[['ArrowLeft', 'ArrowLeft', '←', '왼쪽'], ['ArrowRight', 'ArrowRight', '→', '오른쪽'], ['KeyZ', 'z', 'Z', '뛰기'], ['KeyX', 'x', 'X', '베기'], ['KeyC', 'c', 'C', '세게 베기'], ['KeyA', 'a', 'A', '쳐내기'], ['Space', ' ', 'Space', '회피'], ['KeyS', 's', 'S', '스미기'], ['KeyV', 'v', 'V', '일섬', 1]]
+[['ArrowLeft', 'ArrowLeft', '←', '왼쪽'], ['ArrowRight', 'ArrowRight', '→', '오른쪽'], ['KeyZ', 'z', 'Z', '베기'], ['KeyX', 'x', 'X', '세게 베기'], ['KeyC', 'c', 'C', '뛰기'], ['KeyA', 'a', 'A', '쳐내기'], ['Space', ' ', 'Space', '회피'], ['KeyS', 's', 'S', '스미기'], ['KeyV', 'v', 'V', '일섬', 1]]
 	.forEach(a => keyButton($('play'), ...a));
-[['ArrowUp', 'ArrowUp', '↑', '위'], ['ArrowDown', 'ArrowDown', '↓', '아래'], ['Enter', 'Enter', 'Enter', '고르기'], ['Escape', 'Escape', 'Esc', '멈춤']]
+[['ArrowUp', 'ArrowUp', '↑', '위'], ['ArrowDown', 'ArrowDown', '↓', '아래'], ['Tab', 'Tab', 'Tab', '힘'], ['Enter', 'Enter', 'Enter', '고르기'], ['Escape', 'Escape', 'Esc', '멈춤']]
 	.forEach(a => keyButton($('tool'), ...a));
 if (stage.requestFullscreen) {
 	const b = document.createElement('button');
@@ -102,7 +102,7 @@ if (stage.requestFullscreen) {
 }
 
 // 버튼을 누른 뒤에도 키보드가 게임으로 가게 하고, 화살표와 Space가 페이지를 움직이지 않게 한다.
-const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Enter', 'Escape', 'KeyZ', 'KeyX', 'KeyC', 'KeyA', 'KeyS', 'KeyV']);
+const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Enter', 'Escape', 'KeyZ', 'KeyX', 'KeyC', 'KeyA', 'KeyS', 'KeyV', 'Tab']);
 for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
 	if (!running || !e.isTrusted || !KEYS.has(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
 	e.preventDefault();
@@ -141,7 +141,7 @@ function lost(e) {
 canvas.addEventListener('webglcontextlost', lost, true);
 
 // 묶음 파일은 gzip으로 눌러 담았다(tools/build_web.sh). 받으면서 셈하고, 받은 뒤에 푼다.
-const SIZES = {"engine.pck": 9550068, "index.pck": 19422339, "art.pck": 31917388, "more.pck": 25776237, "lands.pck": 15564043, "north.pck": 22853100};
+const SIZES = {"engine.pck": 9550068, "index.pck": 19430279, "art.pck": 31917388, "more.pck": 25776237, "lands.pck": 15564043, "north.pck": 22853100};
 const got = {};
 let all = 0;
 for (const k in SIZES) all += SIZES[k];
