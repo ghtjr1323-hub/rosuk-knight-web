@@ -56,7 +56,7 @@ p{margin:0;font-size:15px}p b{color:var(--red)}
 <script src="index.js"></script>
 <script>
 {
-const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10526572,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10630476,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const $ = id => document.getElementById(id);
 const stage = $('stage'), canvas = $('canvas'), cover = $('cover'), msg = $('msg'), bar = $('bar'), hint = $('hint');
 let running = false;
@@ -145,7 +145,7 @@ canvas.addEventListener('webglcontextlost', lost, true);
 
 // 엔진과 본디 묶음(.pck)은 gzip으로, 그림 묶음(.ink)은 결마다 나눈 WebP로 눌러 담았다(tools/build_web.sh, tools/web/pack.py).
 // SIZES는 시작하기 전에, LATER는 노는 동안 뒤에서 받는다.
-const SIZES = {"engine.pck": 9550068, "index.pck": 8389171, "boot.ink": 755281}, LATER = {"first": 31766081, "town": 3989634, "last": 3358363, "rain": 5967043, "snow": 9986439};
+const SIZES = {"engine.pck": 9550068, "index.pck": 8484588, "boot.ink": 818749}, LATER = {"first": 29973472, "town": 5229622, "last": 3358363, "rain": 5325983, "snow": 9986439};
 const got = {};
 let all = 0;
 for (const k in SIZES) all += SIZES[k];
@@ -158,7 +158,7 @@ function count(name, n) {
 	msg.textContent = t < 0.995 ? '불러오는 중 ' + Math.floor(t * 100) + '%' : '그림을 펴는 중';
 }
 // 새로 올린 뒤에 옛것과 새것이 섞이지 않게, 만든 때를 이름에 붙여 받는다.
-const BUILD = '?v=1798580197';
+const BUILD = '?v=1798585661';
 const nap = ms => new Promise(r => setTimeout(r, ms));
 // 연결이 끊기면 받던 데부터 이어받는다. 12초 동안 아무것도 오지 않아도 끊긴 것으로 보고 다시 잇는다. 조금이라도 오는 동안에는 포기하지 않는다.
 async function take(name, tell = () => {}) {
@@ -342,3 +342,4 @@ else {
 </script>
 </body>
 </html>
+
