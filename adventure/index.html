@@ -56,7 +56,7 @@ p{margin:0;font-size:15px}p b{color:var(--red)}
 <script src="index.js"></script>
 <script>
 {
-const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17203844,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":22620940,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const $ = id => document.getElementById(id);
 const stage = $('stage'), canvas = $('canvas'), cover = $('cover'), msg = $('msg'), bar = $('bar'), hint = $('hint');
 let running = false;
@@ -148,7 +148,7 @@ canvas.addEventListener('webglcontextlost', lost, true);
 
 // 엔진과 본디 묶음(.pck)은 gzip으로, 그림 묶음(.ink)은 결마다 나눈 WebP로 눌러 담았다(tools/build_web.sh, tools/web/pack.py).
 // SIZES는 시작하기 전에, LATER는 노는 동안 뒤에서 받는다.
-const SIZES = {"engine.pck": 9550068, "index.pck": 14433661, "boot.ink": 1028683}, LATER = {"first": 47645080, "town": 21983031, "last": 1131351, "rain": 9988360, "snow": 33685293, "well": 9727459};
+const SIZES = {"engine.pck": 9550068, "index.pck": 14387300, "boot.ink": 1028683}, LATER = {"first": 42110588, "town": 17362846, "last": 1131351, "rain": 8413016, "snow": 32068091, "well": 8458052};
 const got = {};
 let all = 0;
 for (const k in SIZES) all += SIZES[k];
@@ -161,7 +161,7 @@ function count(name, n) {
 	msg.textContent = t < 0.995 ? '불러오는 중 ' + Math.floor(t * 100) + '%' : '그림을 펴는 중';
 }
 // 새로 올린 뒤에 옛것과 새것이 섞이지 않게, 만든 때를 이름에 붙여 받는다.
-const BUILD = '?v=1798863981';
+const BUILD = '?v=1798870657';
 const nap = ms => new Promise(r => setTimeout(r, ms));
 // 연결이 끊기면 받던 데부터 이어받는다. 12초 동안 아무것도 오지 않아도 끊긴 것으로 보고 다시 잇는다. 조금이라도 오는 동안에는 포기하지 않는다.
 async function take(name, tell = () => {}) {
@@ -284,6 +284,101 @@ async function unfold(blob, few = () => hands.length, tell = () => {}) {
 	return pck.buffer;
 }
 
+// 셰이더 책(shaders.gz, tools/web/book.py). 그래픽 카드용 프로그램은 처음 쓰는 순간에 만들어진다. 윈도에서는 하나에 0.1~0.3초가 걸려
+// 새 이펙트가 나올 때마다 화면이 멎는다. 그래서 엔진이 쓸 것과 똑같은 글로 먼저 만들어 두었다가(받는 동안에, 남은 것은 노는 동안 뒤에서),
+// 엔진이 만들려는 순간에 그것을 건넨다. 책에 없거나 글이 한 자라도 다른 것은 엔진이 하던 대로 한다. 주소 뒤에 ?nobook을 붙이면 책을 쓰지 않는다.
+const shelf = window.inkShelf = { all: 0, made: 0, hits: 0, late: 0, miss: 0 };
+async function lend() {
+	if (/[?&]nobook\b/.test(location.search)) return;
+	const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false, desynchronized: false });
+	if (!gl) return;
+	const P = WebGL2RenderingContext.prototype, call = (k, ...a) => P[k].apply(gl, a);
+	// 이것이 있으면 여러 줄이 뒤에서 나란히 만들고, 다 되었는지 기다리지 않고 물을 수 있다.
+	const side = gl.getExtension('KHR_parallel_shader_compile');
+	const book = JSON.parse(new TextDecoder().decode(await gunzip(await take('shaders.gz'))));
+	// 컴퓨터마다 다른 두 대목: 한 번에 다루는 빛의 수와 두 눈 화면
+	let lights = gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) < 65536 ? 64 : 256, learnt = false;
+	let eyes = (gl.getSupportedExtensions() || []).some(x => /^(OVR_multiview2?|OCULUS_multiview)$/.test(x));
+	const pair = v => '#ifdef USE_MULTIVIEW\n' + (eyes ? '#if defined(GL_OVR_multiview2)\n#extension GL_OVR_multiview2 : require\n#elif defined(GL_OVR_multiview)\n#extension GL_OVR_multiview : require\n#endif\n' + (v ? 'layout(num_views=2) in;\n' : '') + '#define ViewIndex gl_ViewID_OVR\n' : '#define EMULATE_MULTIVIEW\n') + '#define MAX_VIEWS 2\n';
+	const mark = t => {
+		let a = 0x9e3779b1, b = 0x5f356495;
+		for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677) + i | 0; }
+		return t.length + ':' + (a >>> 0) + ':' + (b >>> 0);
+	};
+	const list = book.p.map(([v, f]) => ({ v, f }));
+	let V, F, VM, FM, known, stock;
+	const bind = () => {
+		V = book.v.map(t => t.replace('\u0002', lights).replace('\u0003', () => pair(true))); F = book.f.map(t => t.replace('\u0002', lights).replace('\u0003', () => pair(false)));
+		VM = V.map(mark); FM = F.map(mark); known = new Set(VM.concat(FM)); stock = new Map();
+		for (const q of list) if (!q.gone && !q.p) { const k = VM[q.v] + '|' + FM[q.f]; stock.has(k) ? stock.get(k).push(q) : stock.set(k, [q]); }
+	};
+	bind();
+	shelf.all = list.length;
+
+	// 만들기: 받는 동안에는 셋씩, 노는 동안에는 하나씩. 다 되기를 기다리지 않고 틈틈이 묻는다.
+	const live = new Set();
+	let at = 0;
+	const born = q => {
+		const make = (kind, text) => { const s = call('createShader', kind); call('shaderSource', s, text); call('compileShader', s); return s; };
+		q.p = call('createProgram'); q.s = [make(gl.FRAGMENT_SHADER, F[q.f]), make(gl.VERTEX_SHADER, V[q.v])];
+		for (const s of q.s) call('attachShader', q.p, s);
+		call('linkProgram', q.p);
+		if (!side) { q.w = call('fenceSync', gl.SYNC_GPU_COMMANDS_COMPLETE, 0); call('flush'); }
+	};
+	const over = q => {
+		if (side) return call('getProgramParameter', q.p, side.COMPLETION_STATUS_KHR);
+		const w = call('clientWaitSync', q.w, 0, 0);
+		if (w === gl.TIMEOUT_EXPIRED) return false;
+		call('deleteSync', q.w); return true;
+	};
+	const feed = () => {
+		if (gl.isContextLost()) return;
+		for (const q of live) if (over(q)) { live.delete(q); q.done = true; shelf.made++; }
+		// 나란히 만들 수 없는 브라우저에서는 노는 동안 뒤에서 만들지 않는다. 만드는 동안 화면이 멎기는 마찬가지라서.
+		while (live.size < (running ? 1 : 3) && at < list.length && (side || !running)) { const q = list[at++]; if (q.gone) continue; born(q); live.add(q); }
+		if (at < list.length || live.size) setTimeout(feed, live.size ? 12 : 250);
+	};
+
+	// 엔진이 부르는 것들. 책에 있는 글이면 보내지 않고 미뤄 두었다가, 짝이 맞으면 만들어 둔 것을 건넨다.
+	const text = new WeakMap(), kind = new WeakMap(), parts = new WeakMap(), lazy = new WeakSet();
+	const real = p => p && p.ink || p;
+	const settle = p => { for (const s of parts.get(p) || []) if (lazy.delete(s)) { call('shaderSource', s, text.get(s).t); call('compileShader', s); call('attachShader', p, s); } };
+	gl.createShader = k => { const s = call('createShader', k); if (s) kind.set(s, k); return s; };
+	gl.shaderSource = (s, t) => {
+		let m = mark(t);
+		if (!learnt && t.includes('#define MAX_LIGHTS')) {
+			// 엔진이 이 컴퓨터에서 실제로 쓰는 글을 처음 본다. 짐작과 다르면 책을 그에 맞춰 다시 편다.
+			learnt = true;
+			const n = +(/#define MAX_LIGHTS (\d+)/.exec(t) || [0, lights])[1], e = !t.includes('#define EMULATE_MULTIVIEW');
+			if (n !== lights || e !== eyes) { lights = n; eyes = e; bind(); shelf.refit = true; }
+		}
+		text.set(s, { t, m });
+		known.has(m) ? lazy.add(s) : call('shaderSource', s, t);
+	};
+	gl.compileShader = s => { if (!lazy.has(s)) call('compileShader', s); };
+	gl.getShaderParameter = (s, n) => lazy.has(s) && n === gl.COMPILE_STATUS ? true : call('getShaderParameter', s, n);
+	gl.attachShader = (p, s) => { parts.has(p) ? parts.get(p).push(s) : parts.set(p, [s]); if (!lazy.has(s)) call('attachShader', p, s); };
+	gl.detachShader = (p, s) => { if (!p.ink && !lazy.has(s)) call('detachShader', p, s); };
+	gl.transformFeedbackVaryings = (p, ...a) => { settle(p); p.inkOwn = true; call('transformFeedbackVaryings', p, ...a); };
+	gl.linkProgram = p => {
+		const a = parts.get(p) || [], m = k => { const s = a.find(s => kind.get(s) === k), q = s && text.get(s); return q ? q.m : ''; };
+		if (a.length === 2 && !p.inkOwn) {
+			const row = stock.get(m(gl.VERTEX_SHADER) + '|' + m(gl.FRAGMENT_SHADER)) || [], q = row.shift();
+			if (q) {
+				q.gone = true;
+				if (q.p) { p.ink = q.p; p.inkPart = q.s; shelf.hits++; if (!q.done) shelf.late++; return; }
+			}
+		}
+		shelf.miss++;
+		settle(p); call('linkProgram', p);
+	};
+	gl.deleteProgram = p => { if (p && p.ink) { call('deleteProgram', p.ink); for (const s of p.inkPart) call('deleteShader', s); } call('deleteProgram', p); };
+	gl.useProgram = p => P.useProgram.call(gl, p && p.ink || p);
+	for (const k of ['getProgramParameter', 'getProgramInfoLog', 'getUniformLocation', 'getUniformBlockIndex', 'uniformBlockBinding', 'getAttribLocation', 'getActiveUniform', 'getActiveAttrib', 'getActiveUniforms', 'getActiveUniformBlockParameter', 'getActiveUniformBlockName', 'getUniformIndices', 'getUniform', 'isProgram', 'validateProgram', 'bindAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying'])
+		gl[k] = (p, ...a) => P[k].call(gl, real(p), ...a);
+	feed();
+}
+
 const missing = Engine.getMissingFeatures({ threads: false });
 if (missing.length) fail(missing.join(', '));
 else {
@@ -300,6 +395,7 @@ else {
 	} catch (_) {}
 	if (window.ILPIL_ARGS) args.push(...window.ILPIL_ARGS);
 	const engine = new Engine(Object.assign({}, config, { canvas, canvasResizePolicy: 0, focusCanvas: true, args }));
+	const lent = lend().catch(e => console.warn('셰이더 책을 펴지 못했다', e));
 	// 엔진(index.wasm)도 눌러 담았다(engine.pck). 엔진이 받아 갈 때 풀어서 건넨다. 안 되면 원본을 받는다.
 	const plain = window.fetch.bind(window), wasm = pull('engine.pck');
 	window.fetch = (what, opt) => String(what && what.url || what).endsWith('index.wasm') ? wasm.then(b => new Response(b, { headers: { 'Content-Type': 'application/wasm' } })).catch(() => plain(what, opt)) : plain(what, opt);
@@ -330,7 +426,7 @@ else {
 		window.inkAsk('first');
 		cover.addEventListener('click', () => {
 			msg.textContent = '시작하는 중';
-			setTimeout(() => engine.start().then(() => {
+			setTimeout(() => Promise.race([lent, nap(3000)]).then(() => engine.start()).then(() => {
 				running = true; cover.hidden = true; fit(); canvas.focus();
 				(async () => { for (const name in LATER) await later(name); })().catch(e => console.warn(e));
 				try {
